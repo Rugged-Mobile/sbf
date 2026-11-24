@@ -112,6 +112,75 @@ class SbfBlockReaderTest {
         assertNull(reader.next())
     }
 
+    // --- Live streams (liveResync) ----------------------------------------------------------
+
+    /**
+     * A live link: hands out [chunks] one per read, then has nothing more for now. A real
+     * link would block there; this throws, so a reader that waits fails instead of hanging.
+     */
+    private class LiveSource(vararg chunks: ByteArray) : ByteSource {
+        private val pending = ArrayDeque(chunks.toList())
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            val chunk = pending.removeFirstOrNull() ?: throw WouldBlock()
+            require(chunk.size <= length)
+            chunk.copyInto(buffer, offset)
+            return chunk.size
+        }
+    }
+
+    private class WouldBlock : RuntimeException("the reader waits for more data")
+
+    /** The header of a false block start: `$@`, any CRC and ID, and a 60000-byte Length (a multiple of 4). */
+    private val falseStart = byteArrayOf('$'.code.toByte(), '@'.code.toByte(), 1, 2, 3, 4, 0x60, 0xEA.toByte())
+
+    /** Issue 7: without liveResync, a false start holds back the blocks behind it (the C behaviour). */
+    @Test
+    fun falseStartHoldsBackLaterBlocksByDefault() {
+        val reader = SbfBlockReader(LiveSource(falseStart, block(1000), block(2000)), requireLengthMultipleOf4 = true)
+        assertFailsWith<WouldBlock> { reader.next() }
+    }
+
+    /** Issue 7: with liveResync, the first complete block inside the false start's span rejects it. */
+    @Test
+    fun liveResyncRejectsAFalseStartOnceARealBlockArrives() {
+        val reader = SbfBlockReader(
+            LiveSource(falseStart, "junk".encodeToByteArray(), block(1000), block(2000)),
+            requireLengthMultipleOf4 = true,
+            liveResync = true,
+        )
+        assertEquals(1000L, reader.next()!!.tow)
+        assertEquals(2000L, reader.next()!!.tow)
+        assertFailsWith<WouldBlock> { reader.next() } // nothing more yet: a real link waits here
+    }
+
+    /** A large real block arriving in small pieces is not taken for a false start. */
+    @Test
+    fun liveResyncKeepsALargeBlockArrivingSlowly() {
+        // Noise in the payload, including "$@" sequences that start no valid block.
+        val noise = kotlin.random.Random(7).nextBytes(6000)
+        for (i in 0 until noise.size - 1 step 97) { noise[i] = '$'.code.toByte(); noise[i + 1] = '@'.code.toByte() }
+        val big = SbfEncoder.block(BlockNumber.RECEIVER_STATUS_2, tow = 5000, wnc = 2300) { bytes(noise) }
+        val pieces = (big.indices step 64).map { big.copyOfRange(it, minOf(it + 64, big.size)) }
+        val reader = SbfBlockReader(LiveSource(*pieces.toTypedArray(), block(6000)), requireLengthMultipleOf4 = true, liveResync = true)
+        val first = reader.next()!!
+        assertEquals(5000L, first.tow)
+        assertEquals(big.size, first.length)
+        assertEquals(6000L, reader.next()!!.tow)
+    }
+
+    @Test
+    fun liveResyncReadsAFileLikeTheDefault() {
+        val garbage = "junk$$@@x".encodeToByteArray()
+        val data = SbfEncoder.concat(garbage, block(1000), garbage, block(2000), falseStart, block(3000), block(4000))
+        fun tows(live: Boolean): List<Long> {
+            val reader = SbfBlockReader(source(data), liveResync = live)
+            return generateSequence { reader.next()?.tow }.toList()
+        }
+        // At the end of a file the false start runs out of input, as without liveResync.
+        assertEquals(tows(live = false), tows(live = true))
+        assertEquals(listOf(1000L, 2000L, 3000L, 4000L), tows(live = true))
+    }
+
     @Test
     fun byteArraySourceRewinds() {
         val data = SbfEncoder.concat(block(1), block(2))

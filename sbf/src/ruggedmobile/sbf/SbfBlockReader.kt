@@ -55,6 +55,14 @@ fun interface BlockLookahead {
  * Like the C code, `Length % 4 == 0` is not enforced; the check is off by default for
  * compatibility with sbf2asc and can be enabled with [requireLengthMultipleOf4].
  *
+ * **Live streams:** a false candidate (a `$@` in noise or in the middle of a block, met while
+ * resynchronising) claims a length of up to 64 KB, and the C algorithm waits for all of it
+ * before the CRC can reject it. On a slow link that holds back the real blocks behind it for
+ * as long as those bytes take to arrive. With [liveResync], a candidate is also rejected as
+ * soon as a complete block with a valid CRC starts inside its span (real blocks never
+ * overlap), so the delay is about one block interval. File reading leaves it off, which keeps
+ * the C behaviour exactly.
+ *
  * **Zero-copy:** [next] and [peek] return views into the reader's own buffer instead of
  * copying each block into a new array. [next] always returns the same [SbfBlock] object, and
  * [peek] another one. The block returned by [next] stays valid, even across [peek], until the
@@ -68,6 +76,7 @@ class SbfBlockReader(
     private val source: ByteSource,
     bufferSize: Int = 1 shl 20,
     private val requireLengthMultipleOf4: Boolean = false,
+    private val liveResync: Boolean = false,
 ) : BlockLookahead {
     // Capacity: the current block (<= MAX) must stay in the buffer while a whole candidate
     // block (<= MAX) is read behind it, which needs 2 * MAX.
@@ -162,10 +171,7 @@ class SbfBlockReader(
                 continue
             }
             val length = (buf[start + 6].toInt() and 0xFF) or ((buf[start + 7].toInt() and 0xFF) shl 8)
-            if (length > SbfLimits.MAX_BLOCK_LENGTH || length < SbfLimits.MIN_BLOCK_LENGTH ||
-                (requireLengthMultipleOf4 && length % 4 != 0) ||
-                ensure(length) < length
-            ) {
+            if (!plausibleLength(length) || !candidateAvailable(length)) {
                 start++
                 continue
             }
@@ -179,6 +185,56 @@ class SbfBlockReader(
             start += length
             return true
         }
+    }
+
+    private fun plausibleLength(length: Int): Boolean =
+        length in SbfLimits.MIN_BLOCK_LENGTH..SbfLimits.MAX_BLOCK_LENGTH && (!requireLengthMultipleOf4 || length % 4 == 0)
+
+    /**
+     * Makes the [length] bytes of the candidate at [start] available. False at the end of the
+     * input, or, with [liveResync], as soon as a complete valid block starts inside the
+     * candidate's span: the candidate is then false, as blocks do not overlap.
+     */
+    private fun candidateAvailable(length: Int): Boolean {
+        if (end - start >= length) return true
+        if (!liveResync) return ensure(length) >= length
+        compact()
+        // Inner positions before this one cannot start a block, however much more arrives.
+        var open = start + 1
+        while (end - start < length && !eof) {
+            open = scanInner(open, minOf(end, start + length))
+            if (open < 0) return false
+            val r = source.read(buf, end, buf.size - end)
+            if (r < 0) eof = true else end += r
+        }
+        return end - start >= length
+    }
+
+    /**
+     * Looks for a complete block with a valid CRC starting in `[from, to)`. Returns -1 if there
+     * is one; otherwise the first position whose candidate could still complete with more data
+     * (or [to]), so the next look can start there.
+     */
+    private fun scanInner(from: Int, to: Int): Int {
+        var open = -1
+        for (i in from until to) {
+            if (buf[i] != DOLLAR) continue
+            when (innerCandidate(i)) {
+                INNER_VALID -> return -1
+                INNER_OPEN -> if (open < 0) open = i
+            }
+        }
+        return if (open < 0) to else open
+    }
+
+    /** Whether a block starting at [i] is valid, rejected, or still needs more bytes to tell. */
+    private fun innerCandidate(i: Int): Int {
+        if (end - i < SbfLimits.HEADER_SIZE) return INNER_OPEN
+        if (buf[i + 1] != AT) return INNER_REJECTED
+        val length = (buf[i + 6].toInt() and 0xFF) or ((buf[i + 7].toInt() and 0xFF) shl 8)
+        if (!plausibleLength(length)) return INNER_REJECTED
+        if (end - i < length) return INNER_OPEN
+        return if (Crc16.isValid(buf, i, length)) INNER_VALID else INNER_REJECTED
     }
 
     /** Makes up to [n] bytes available from [start]; returns how many are available. */
@@ -221,5 +277,12 @@ class SbfBlockReader(
         const val PEEK_NONE = 0
         const val PEEK_FOUND = 1
         const val PEEK_EOF = 2
+
+        const val INNER_VALID = 0
+        const val INNER_REJECTED = 1
+        const val INNER_OPEN = 2
+
+        const val DOLLAR = '$'.code.toByte()
+        const val AT = '@'.code.toByte()
     }
 }
