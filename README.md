@@ -76,5 +76,5 @@ Then, in the consumer's `module.yaml`:
 repositories:
   - mavenLocal
 dependencies:
-  - za.co.ruggedmobile:sbf:0.1.1
+  - za.co.ruggedmobile:sbf:0.1.2
 ```
