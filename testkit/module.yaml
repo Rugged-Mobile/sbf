@@ -9,4 +9,4 @@ apply:
 
 settings:
   android:
-    namespace: ruggedmobile.sbf.testkit
+    namespace: za.co.ruggedmobile.sbf.testkit

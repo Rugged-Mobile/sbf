@@ -13,7 +13,7 @@ test-dependencies:
 
 settings:
   android:
-    namespace: ruggedmobile.sbf
+    namespace: za.co.ruggedmobile.sbf
   publishing:
     enabled: true
     group: za.co.ruggedmobile

@@ -19,7 +19,7 @@ says so in a header comment:
 | `com/ruggedmobile/plot/PlotColors.kt` | the five colour properties `PvtMode.color()` reads |
 | `com/ruggedmobile/plot/sbf/GeodeticPoint.kt` | declared in gnss-plot's `GnssLog.kt`; the declaration is identical |
 
-`verify` compares the new `ruggedmobile.sbf` decoders (`PvtBlocks.kt`, `SatDirections.kt`) with
+`verify` compares the new `za.co.ruggedmobile.sbf` decoders (`PvtBlocks.kt`, `SatDirections.kt`) with
 these on every real log and on damaged blocks.
 
 **Do not edit the copied files.** If gnss-plot's decoders change, copy them again and re-run

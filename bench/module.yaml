@@ -11,4 +11,4 @@ dependencies:
 
 settings:
   jvm:
-    mainClass: ruggedmobile.sbf.bench.MainKt
+    mainClass: za.co.ruggedmobile.sbf.bench.MainKt

@@ -18,7 +18,7 @@ the Kotlin Toolchain:
 Details: [docs/migration](docs/migration/README.md).
 
 ```kotlin
-import ruggedmobile.sbf.*
+import za.co.ruggedmobile.sbf.*
 
 val reader = SbfBlockReader(File("log.sbf").inputStream().asByteSource())
 val collector = MeasEpochCollector(reader) { e ->
@@ -39,7 +39,7 @@ longer.
 
 | Module | Purpose |
 |---|---|
-| `sbf` | the library (`ruggedmobile.sbf`) |
+| `sbf` | the library (`za.co.ruggedmobile.sbf`) |
 | `testkit` | SBF block encoder for tests |
 | `reference` | unmodified copy of the original library, used as the test baseline |
 | `reference-records` | unmodified copy of gnss-plot's PVT/status decoders, used as the test baseline |
