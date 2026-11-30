@@ -53,7 +53,7 @@ longer.
 ./kotlin test
 ```
 
-Logs for `verify`: `SBF_DATA_DIR`, default `../../../demos/SBF/data`.
+Logs for `verify`: `SBF_DATA_DIR`, default `../../test-data/sbf`.
 
 ## Use from another project
 

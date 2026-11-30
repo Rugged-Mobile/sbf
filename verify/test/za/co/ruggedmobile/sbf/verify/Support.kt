@@ -9,7 +9,7 @@ import java.lang.management.ManagementFactory
 /** Real SBF logs used by the tests, and helpers to read them. */
 object DataFiles {
     /**
-     * `SBF_DATA_DIR` (env) or `-Dsbf.data.dir`; otherwise `<project root>/../../../demos/SBF/data`,
+     * `SBF_DATA_DIR` (env) or `-Dsbf.data.dir`; otherwise `<project root>/../../test-data/sbf`,
      * where the project root is the nearest ancestor of the working directory with a `project.yaml`.
      */
     val dir: File? by lazy {
@@ -18,7 +18,7 @@ object DataFiles {
         var d: File? = File(System.getProperty("user.dir")).absoluteFile
         while (d != null && !File(d, "project.yaml").isFile) d = d.parentFile
         // A module directory has no project.yaml of its own, so this finds the project root.
-        d?.let { File(it, "../../../demos/SBF/data").canonicalFile }?.takeIf { it.isDirectory }
+        d?.let { File(it, "../../test-data/sbf").canonicalFile }?.takeIf { it.isDirectory }
     }
 
     /** All SBF logs in [dir] (by extension or Septentrio RINEX-style name), smallest first. */

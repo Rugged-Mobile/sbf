@@ -3,7 +3,7 @@
 #   - memory:     heap stability and no garbage collection over a long replay
 #
 # Real logs are read from SBF_DATA_DIR (env) / -Dsbf.data.dir, defaulting to
-# <project root>/../../../demos/SBF/data. Tests that need a log are skipped when it is missing.
+# <project root>/../../test-data/sbf. Tests that need a log are skipped when it is missing.
 product: jvm/lib
 
 apply:
