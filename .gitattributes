@@ -1,10 +1,23 @@
-* text=auto
+# Text files are stored and checked out with LF on every platform, whatever core.autocrlf
+# says, so files written by tools (LF) and by checkout match and git gives no CRLF warnings.
+* text=auto eol=lf
 
-*.sh text eol=lf
+# Windows batch files need CRLF.
 *.bat text eol=crlf
+*.cmd text eol=crlf
 
 # Kotlin CLI wrapper without extension
 kotlin text eol=lf
+
+# Binary files: never converted or diffed as text.
+*.png binary
+*.webp binary
+*.jpg binary
+*.gz binary
+*.jar binary
+*.sbf binary
+*.keystore binary
+*.jks binary
 
 # Benchmark results are data; keep them byte-for-byte.
 *.csv text eol=lf
