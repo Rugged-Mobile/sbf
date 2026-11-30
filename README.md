@@ -41,10 +41,7 @@ longer.
 |---|---|
 | `sbf` | the library (`za.co.ruggedmobile.sbf`) |
 | `testkit` | SBF block encoder for tests |
-| `reference` | unmodified copy of the original library, used as the test baseline |
-| `reference-records` | unmodified copy of gnss-plot's PVT/status decoders, used as the test baseline |
-| `verify` | parity, allocation, memory and speed tests against `reference` |
-| `bench` | throughput/allocation benchmark app |
+| `verify` | allocation and memory tests on real logs |
 
 ## Build
 
@@ -56,11 +53,7 @@ longer.
 ./kotlin test
 ```
 
-```bash
-./kotlin run -m bench
-```
-
-Logs for `verify`/`bench`: `SBF_DATA_DIR`, default `../../../demos/SBF/data`.
+Logs for `verify`: `SBF_DATA_DIR`, default `../../../demos/SBF/data`.
 
 ## Use from another project
 

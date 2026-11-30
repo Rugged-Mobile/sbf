@@ -13,6 +13,12 @@ Kotlin Toolchain project with a data-oriented design, and how the result was ver
 | [06-behaviour.md](06-behaviour.md) | Behaviour kept on purpose, lifetime rules for reused objects, and the C bug fixes carried over |
 | [07-pvt-status-decoders.md](07-pvt-status-decoders.md) | PVT, covariance, DOP, attitude, correction and satellite-direction decoders moved in from gnss-plot, and their verification |
 
+> **2026-11-30:** after the migration was complete, the `reference` and `reference-records`
+> copies, the parity and speed tests in `verify`, and the `bench` app were removed: the library
+> had moved on from the originals (bug fixes, new blocks), and the original projects are archived.
+> These documents and their results stay as the record of the migration; `verify` keeps the
+> allocation and memory tests, which need no original.
+
 ## Summary
 
 - **No change to the original project.** The original sources are copied, unchanged, into the

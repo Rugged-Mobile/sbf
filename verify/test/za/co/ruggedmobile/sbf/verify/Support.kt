@@ -4,7 +4,6 @@ import org.junit.jupiter.api.Assumptions.assumeTrue
 import za.co.ruggedmobile.sbf.ByteSource
 import java.io.File
 import java.io.FileInputStream
-import java.io.InputStream
 import java.lang.management.ManagementFactory
 
 /** Real SBF logs used by the tests, and helpers to read them. */
@@ -22,16 +21,11 @@ object DataFiles {
         d?.let { File(it, "../../../demos/SBF/data").canonicalFile }?.takeIf { it.isDirectory }
     }
 
-    /** Largest log included in the default parity run (`-Dsbf.parity.maxBytes` to change). */
-    val parityMaxBytes: Long = System.getProperty("sbf.parity.maxBytes")?.toLong() ?: (256L shl 20)
-
     /** All SBF logs in [dir] (by extension or Septentrio RINEX-style name), smallest first. */
     fun all(): List<File> = dir?.listFiles()
         ?.filter { it.isFile && (it.name.endsWith(".sbf", true) || it.name.matches(Regex(".*\\.\\d\\d_"))) }
         ?.sortedBy { it.length() }
         ?: emptyList()
-
-    fun forParity(): List<File> = all().filter { it.length() <= parityMaxBytes }
 
     /** The named log, or skips the test if it is not available. */
     fun require(name: String): File {
@@ -57,11 +51,7 @@ object DataFiles {
 
     const val MEAS3_LOG = "supp1001.26_"
     const val LEGACY_LOG = "20260903_RB3_410563_Dual_Polant_7346_7347_Office_Nasrec_0000.sbf"
-    const val ALL_BLOCKS_LOG = "all_blocks_0000.sbf"
 }
-
-fun InputStream.newSource(): ByteSource = ByteSource { b, o, l -> read(b, o, l) }
-fun InputStream.refSource(): sbf.ByteSource = sbf.ByteSource { b, o, l -> read(b, o, l) }
 
 /** In-memory source that replays [data] [passes] times, then reports end of input. */
 class LoopingSource(private val data: ByteArray, private val passes: Int) {
@@ -81,7 +71,6 @@ class LoopingSource(private val data: ByteArray, private val passes: Int) {
     }
 
     fun asNew(): ByteSource = ByteSource(::read)
-    fun asRef(): sbf.ByteSource = sbf.ByteSource(::read)
 }
 
 /** JVM counters used by the allocation and memory tests. */
@@ -110,7 +99,7 @@ object Jvm {
         }
         return last
     }
+
 }
 
 fun mb(bytes: Long): String = "%.2f MB".format(bytes / 1048576.0)
-fun mbps(bytes: Long, nanos: Long): String = "%.1f MB/s".format(bytes / 1048576.0 / (nanos / 1e9))

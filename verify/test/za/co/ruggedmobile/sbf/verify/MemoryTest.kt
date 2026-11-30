@@ -1,6 +1,5 @@
 package za.co.ruggedmobile.sbf.verify
 
-import za.co.ruggedmobile.sbf.ByteArraySource
 import za.co.ruggedmobile.sbf.MeasEpochCollector
 import za.co.ruggedmobile.sbf.SbfBlockReader
 import za.co.ruggedmobile.sbf.verify.Pipelines.Stage
@@ -9,31 +8,27 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Memory behaviour for long-running use.
+ * Memory behaviour for long-running use, on real logs.
  *
  * - **Allocation per block** (exact): the JVM's per-thread allocation counter shows how many
  *   bytes a workload allocates. Running the same input 1× and 6× through one reader+collector
- *   isolates the steady-state cost per pass from the one-time setup. The new library must
- *   allocate (practically) nothing per pass; the original allocates a copy of every block and
- *   several small objects per epoch.
- * - **Retained heap**: the memory a used reader+collector keeps alive.
- * - **Stability**: a long replay must not grow the heap and, for the new library, must not
- *   trigger any garbage collection at all.
+ *   isolates the steady-state cost per pass from the one-time setup. The library must allocate
+ *   (practically) nothing per pass.
+ * - **Stability**: a long replay must not grow the heap or trigger any garbage collection.
  */
 class MemoryTest {
-
-    private fun allocationFor(data: ByteArray, passes: Int, new: Boolean, stage: Stage): Long {
+    private fun allocationFor(data: ByteArray, passes: Int, stage: Stage): Long {
         val src = LoopingSource(data, passes)
         val before = Jvm.allocatedBytes()
-        if (new) Pipelines.runNew(src.asNew(), stage) else Pipelines.runRef(src.asRef(), stage)
+        Pipelines.runNew(src.asNew(), stage)
         return Jvm.allocatedBytes() - before
     }
 
     /** Steady-state bytes allocated per pass over [data], and the one-time setup cost. */
-    private fun steadyState(data: ByteArray, new: Boolean, stage: Stage): Pair<Long, Long> {
-        repeat(3) { allocationFor(data, 2, new, stage) } // JIT warm-up
-        val one = allocationFor(data, 1, new, stage)
-        val six = allocationFor(data, 6, new, stage)
+    private fun steadyState(data: ByteArray, stage: Stage): Pair<Long, Long> {
+        repeat(3) { allocationFor(data, 2, stage) } // JIT warm-up
+        val one = allocationFor(data, 1, stage)
+        val six = allocationFor(data, 6, stage)
         return (six - one) / 5 to one
     }
 
@@ -45,47 +40,16 @@ class MemoryTest {
 
         for ((name, data) in inputs) {
             for (stage in Stage.entries) {
-                val (newPerPass, newSetup) = steadyState(data, new = true, stage)
-                val (refPerPass, refSetup) = steadyState(data, new = false, stage)
+                val (perPass, setup) = steadyState(data, stage)
                 println(
-                    "alloc %-70s %-12s per pass of %s: new=%,d B, original=%,d B | setup: new=%s original=%s"
-                        .format(name, stage, mb(data.size.toLong()), newPerPass, refPerPass, mb(newSetup), mb(refSetup)),
+                    "alloc %-70s %-12s per pass of %s: %,d B | setup: %s"
+                        .format(name, stage, mb(data.size.toLong()), perPass, mb(setup)),
                 )
                 // A few hundred bytes of noise are tolerated (e.g. JIT deoptimisation stubs); a
                 // per-block or per-epoch allocation would show up as megabytes.
-                assertTrue(newPerPass < 4096, "$name $stage: new library allocates $newPerPass B per pass")
-                assertTrue(refPerPass > data.size / 2, "$name $stage: sanity check, original should copy every block")
+                assertTrue(perPass < 4096, "$name $stage: the library allocates $perPass B per pass")
             }
         }
-    }
-
-    @Test
-    fun retainedHeapIsSmallerThanOriginal() {
-        val data = DataFiles.load(DataFiles.require(DataFiles.MEAS3_LOG), 8L shl 20)
-
-        fun retained(build: () -> Any): Long {
-            val base = Jvm.usedHeapAfterGc()
-            keepAlive = build()
-            val used = Jvm.usedHeapAfterGc() - base
-            keepAlive = null
-            return used
-        }
-
-        val newBytes = retained {
-            val reader = SbfBlockReader(ByteArraySource(data))
-            val collector = MeasEpochCollector(reader, MeasEpochCollector.ALL, Pipelines.NewSink())
-            while (true) collector.add(reader.next() ?: break)
-            listOf(reader, collector)
-        }
-        val refBytes = retained {
-            val reader = sbf.SbfBlockReader(sbf.ByteSource(ByteArraySource(data)::read))
-            val collector = sbf.MeasEpochCollector()
-            val sink = Pipelines.RefSink()
-            while (true) collector.add(reader.next() ?: break, { reader.peek() }, sink)
-            listOf(reader, collector)
-        }
-        println("retained heap after decoding: new=${mb(newBytes)} original=${mb(refBytes)}")
-        assertTrue(newBytes < refBytes, "new retains ${mb(newBytes)}, original ${mb(refBytes)}")
     }
 
     @Test
@@ -122,11 +86,5 @@ class MemoryTest {
         assertTrue(alloc < 64 * 1024, "allocated $alloc B over the replay")
         assertEquals(0, gcs, "garbage collections during replay")
         assertTrue(heapEnd - heapStart < 1 shl 20, "heap grew from ${mb(heapStart)} to ${mb(heapEnd)}")
-    }
-
-    private companion object {
-        /** Holds the measured objects so the GC cannot free them while their size is taken. */
-        @Volatile
-        var keepAlive: Any? = null
     }
 }
